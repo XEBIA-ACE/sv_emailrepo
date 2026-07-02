@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OTP Generator</string>
+    <string name="subtitle">Secure Multi-Factor Authentication</string>
+    <string name="otp_label">Your One-Time Password</string>
+    <string name="expires_in_format">Expires in %ds</string>
+    <string name="status_valid">VALID</string>
+    <string name="status_expired">EXPIRED</string>
+    <string name="btn_generate_new">Generate New Secret</string>
+    <string name="footer_text">OTP refreshes automatically every 30 seconds.\nExpired codes cannot be reused.</string>
+</resources>
