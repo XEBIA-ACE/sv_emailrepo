@@ -37,6 +37,9 @@ public class VerificationCode {
     @Column(nullable = false)
     private int attempts;
 
+    @Column
+    private String sessionId;
+
     public VerificationCode() {
     }
 
@@ -47,6 +50,11 @@ public class VerificationCode {
         this.expiresAt = expiresAt;
         this.status = VerificationStatus.PENDING;
         this.attempts = 0;
+    }
+
+    public VerificationCode(String email, String code, LocalDateTime createdAt, LocalDateTime expiresAt, String sessionId) {
+        this(email, code, createdAt, expiresAt);
+        this.sessionId = sessionId;
     }
 
     public Long getId() {
@@ -111,5 +119,13 @@ public class VerificationCode {
 
     public void incrementAttempts() {
         this.attempts++;
+    }
+
+    public String getSessionId() {
+        return sessionId;
+    }
+
+    public void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
     }
 }

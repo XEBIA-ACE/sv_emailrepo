@@ -14,6 +14,9 @@ public interface VerificationCodeRepository extends JpaRepository<VerificationCo
 
     Optional<VerificationCode> findTopByEmailAndStatusOrderByCreatedAtDesc(String email, VerificationStatus status);
 
+    Optional<VerificationCode> findTopByEmailAndSessionIdAndStatusOrderByCreatedAtDesc(
+            String email, String sessionId, VerificationStatus status);
+
     List<VerificationCode> findByStatusAndExpiresAtBefore(VerificationStatus status, LocalDateTime dateTime);
 
     void deleteByExpiresAtBefore(LocalDateTime dateTime);
