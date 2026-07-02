@@ -137,6 +137,37 @@ public class VerificationService {
         }
     }
 
+    @Transactional
+    public VerificationResponse resendVerificationCode(String email) {
+        List<VerificationCode> pendingCodes = repository.findByEmailAndStatus(email, VerificationStatus.PENDING);
+
+        for (VerificationCode pendingCode : pendingCodes) {
+            pendingCode.setStatus(VerificationStatus.INVALIDATED);
+        }
+        if (!pendingCodes.isEmpty()) {
+            repository.saveAll(pendingCodes);
+            logger.info("Invalidated {} previous verification code(s) for email: {}", pendingCodes.size(), email);
+        }
+
+        String code = codeGenerator.generateCode();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime expiresAt = now.plusMinutes(config.getExpiryMinutes());
+
+        VerificationCode verificationCode = new VerificationCode(email, code, now, expiresAt);
+        repository.save(verificationCode);
+
+        emailService.sendVerificationEmail(email, code, config.getExpiryMinutes());
+
+        logger.info("New verification code generated and sent (resend) for email: {}", email);
+
+        return new VerificationResponse(
+                "New verification code sent successfully. Previous code has been invalidated.",
+                email,
+                expiresAt,
+                true
+        );
+    }
+
     private void invalidateExistingCodes(String email) {
         Optional<VerificationCode> existingCode = repository
                 .findTopByEmailAndStatusOrderByCreatedAtDesc(email, VerificationStatus.PENDING);

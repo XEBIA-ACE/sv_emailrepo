@@ -74,6 +74,47 @@ class VerificationControllerTest {
     }
 
     @Test
+    void resendVerificationCode_shouldReturnSuccessResponse() throws Exception {
+        VerificationRequest request = new VerificationRequest("user@example.com");
+        VerificationResponse expectedResponse = new VerificationResponse(
+                "New verification code sent successfully. Previous code has been invalidated.",
+                "user@example.com",
+                LocalDateTime.now().plusMinutes(5),
+                true
+        );
+
+        when(verificationService.resendVerificationCode("user@example.com")).thenReturn(expectedResponse);
+
+        mockMvc.perform(post("/api/auth/verification/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("New verification code sent successfully. Previous code has been invalidated."))
+                .andExpect(jsonPath("$.email").value("user@example.com"));
+    }
+
+    @Test
+    void resendVerificationCode_shouldReturnBadRequestForInvalidEmail() throws Exception {
+        VerificationRequest request = new VerificationRequest("invalid-email");
+
+        mockMvc.perform(post("/api/auth/verification/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resendVerificationCode_shouldReturnBadRequestForEmptyEmail() throws Exception {
+        VerificationRequest request = new VerificationRequest("");
+
+        mockMvc.perform(post("/api/auth/verification/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void validateCode_shouldReturnSuccessForValidCode() throws Exception {
         CodeValidationRequest request = new CodeValidationRequest("user@example.com", "123456");
         VerificationResponse expectedResponse = new VerificationResponse(

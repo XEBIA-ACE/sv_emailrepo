@@ -19,5 +19,7 @@ public interface VerificationCodeRepository extends JpaRepository<VerificationCo
 
     List<VerificationCode> findByStatusAndExpiresAtBefore(VerificationStatus status, LocalDateTime dateTime);
 
+    List<VerificationCode> findByEmailAndStatus(String email, VerificationStatus status);
+
     void deleteByExpiresAtBefore(LocalDateTime dateTime);
 }

@@ -187,6 +187,78 @@ class VerificationServiceTest {
     }
 
     @Test
+    void resendVerificationCode_shouldInvalidateAllPendingCodesAndSendNew() {
+        String email = "user@example.com";
+        VerificationCode pendingCode1 = new VerificationCode(
+                email, "111111", LocalDateTime.now(), LocalDateTime.now().plusMinutes(5));
+        VerificationCode pendingCode2 = new VerificationCode(
+                email, "222222", LocalDateTime.now(), LocalDateTime.now().plusMinutes(5));
+
+        when(repository.findByEmailAndStatus(email, VerificationStatus.PENDING))
+                .thenReturn(List.of(pendingCode1, pendingCode2));
+        when(repository.saveAll(any())).thenReturn(List.of(pendingCode1, pendingCode2));
+        when(codeGenerator.generateCode()).thenReturn("999999");
+        when(repository.save(any(VerificationCode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(emailService).sendVerificationEmail(anyString(), anyString(), anyInt());
+
+        VerificationResponse response = verificationService.resendVerificationCode(email);
+
+        assertTrue(response.isSuccess());
+        assertTrue(response.getMessage().contains("New verification code sent successfully"));
+        assertEquals(email, response.getEmail());
+        assertNotNull(response.getExpiresAt());
+        assertEquals(VerificationStatus.INVALIDATED, pendingCode1.getStatus());
+        assertEquals(VerificationStatus.INVALIDATED, pendingCode2.getStatus());
+
+        verify(emailService).sendVerificationEmail(eq(email), eq("999999"), eq(5));
+    }
+
+    @Test
+    void resendVerificationCode_shouldWorkWhenNoPreviousCodesExist() {
+        String email = "user@example.com";
+
+        when(repository.findByEmailAndStatus(email, VerificationStatus.PENDING))
+                .thenReturn(List.of());
+        when(codeGenerator.generateCode()).thenReturn("123456");
+        when(repository.save(any(VerificationCode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(emailService).sendVerificationEmail(anyString(), anyString(), anyInt());
+
+        VerificationResponse response = verificationService.resendVerificationCode(email);
+
+        assertTrue(response.isSuccess());
+        assertTrue(response.getMessage().contains("New verification code sent successfully"));
+        assertEquals(email, response.getEmail());
+        assertNotNull(response.getExpiresAt());
+
+        verify(emailService).sendVerificationEmail(eq(email), eq("123456"), eq(5));
+    }
+
+    @Test
+    void resendVerificationCode_shouldInvalidatePreviousCodeImmediately() {
+        String email = "user@example.com";
+        VerificationCode existingCode = new VerificationCode(
+                email, "111111", LocalDateTime.now(), LocalDateTime.now().plusMinutes(5));
+
+        when(repository.findByEmailAndStatus(email, VerificationStatus.PENDING))
+                .thenReturn(List.of(existingCode));
+        when(repository.saveAll(any())).thenReturn(List.of(existingCode));
+        when(codeGenerator.generateCode()).thenReturn("654321");
+        when(repository.save(any(VerificationCode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(emailService).sendVerificationEmail(anyString(), anyString(), anyInt());
+
+        VerificationResponse response = verificationService.resendVerificationCode(email);
+
+        assertEquals(VerificationStatus.INVALIDATED, existingCode.getStatus());
+        assertTrue(response.isSuccess());
+
+        ArgumentCaptor<VerificationCode> captor = ArgumentCaptor.forClass(VerificationCode.class);
+        verify(repository).save(captor.capture());
+        VerificationCode savedNewCode = captor.getValue();
+        assertEquals("654321", savedNewCode.getCode());
+        assertEquals(VerificationStatus.PENDING, savedNewCode.getStatus());
+    }
+
+    @Test
     void expireOldCodes_shouldMarkExpiredCodesAsExpired() {
         VerificationCode expiredCode = new VerificationCode(
                 "user@example.com", "123456",
