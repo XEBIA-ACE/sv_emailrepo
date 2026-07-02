@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -184,6 +185,87 @@ class VerificationServiceTest {
 
         assertFalse(response.isSuccess());
         assertEquals("No pending verification code found for this email", response.getMessage());
+    }
+
+    @Test
+    void resendVerificationCode_shouldGenerateNewCodeAndInvalidatePrevious() {
+        String email = "user@example.com";
+        VerificationCode previousCode = new VerificationCode(
+                email, "111111", LocalDateTime.now().minusMinutes(5), LocalDateTime.now().plusMinutes(5));
+
+        when(repository.findTopByEmailOrderByCreatedAtDesc(email))
+                .thenReturn(Optional.of(previousCode));
+        when(repository.findByEmailAndStatus(email, VerificationStatus.PENDING))
+                .thenReturn(List.of(previousCode));
+        when(repository.saveAll(any())).thenReturn(List.of(previousCode));
+        when(codeGenerator.generateCode()).thenReturn("654321");
+        when(repository.save(any(VerificationCode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(emailService).sendVerificationEmail(anyString(), anyString(), anyInt());
+
+        VerificationResponse response = verificationService.resendVerificationCode(email);
+
+        assertTrue(response.isSuccess());
+        assertTrue(response.getMessage().contains("New verification code sent successfully"));
+        assertEquals(VerificationStatus.EXPIRED, previousCode.getStatus());
+        verify(emailService).sendVerificationEmail(eq(email), eq("654321"), eq(5));
+    }
+
+    @Test
+    void resendVerificationCode_shouldRejectWhenCooldownNotElapsed() {
+        String email = "user@example.com";
+        VerificationCode recentCode = new VerificationCode(
+                email, "111111", LocalDateTime.now().minusSeconds(10), LocalDateTime.now().plusMinutes(5));
+
+        when(repository.findTopByEmailOrderByCreatedAtDesc(email))
+                .thenReturn(Optional.of(recentCode));
+
+        VerificationResponse response = verificationService.resendVerificationCode(email);
+
+        assertFalse(response.isSuccess());
+        assertTrue(response.getMessage().contains("Please wait"));
+        verify(emailService, never()).sendVerificationEmail(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    void resendVerificationCode_shouldWorkWhenNoPreviousCodeExists() {
+        String email = "user@example.com";
+
+        when(repository.findTopByEmailOrderByCreatedAtDesc(email))
+                .thenReturn(Optional.empty());
+        when(repository.findByEmailAndStatus(email, VerificationStatus.PENDING))
+                .thenReturn(List.of());
+        when(codeGenerator.generateCode()).thenReturn("123456");
+        when(repository.save(any(VerificationCode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(emailService).sendVerificationEmail(anyString(), anyString(), anyInt());
+
+        VerificationResponse response = verificationService.resendVerificationCode(email);
+
+        assertTrue(response.isSuccess());
+        verify(emailService).sendVerificationEmail(eq(email), eq("123456"), eq(5));
+    }
+
+    @Test
+    void resendVerificationCode_shouldInvalidateAllPendingCodes() {
+        String email = "user@example.com";
+        VerificationCode code1 = new VerificationCode(
+                email, "111111", LocalDateTime.now().minusMinutes(10), LocalDateTime.now().minusMinutes(5));
+        VerificationCode code2 = new VerificationCode(
+                email, "222222", LocalDateTime.now().minusMinutes(3), LocalDateTime.now().plusMinutes(2));
+
+        when(repository.findTopByEmailOrderByCreatedAtDesc(email))
+                .thenReturn(Optional.of(code1));
+        when(repository.findByEmailAndStatus(email, VerificationStatus.PENDING))
+                .thenReturn(List.of(code1, code2));
+        when(repository.saveAll(any())).thenReturn(List.of(code1, code2));
+        when(codeGenerator.generateCode()).thenReturn("333333");
+        when(repository.save(any(VerificationCode.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doNothing().when(emailService).sendVerificationEmail(anyString(), anyString(), anyInt());
+
+        VerificationResponse response = verificationService.resendVerificationCode(email);
+
+        assertTrue(response.isSuccess());
+        assertEquals(VerificationStatus.EXPIRED, code1.getStatus());
+        assertEquals(VerificationStatus.EXPIRED, code2.getStatus());
     }
 
     @Test

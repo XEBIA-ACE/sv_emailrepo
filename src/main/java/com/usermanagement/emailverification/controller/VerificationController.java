@@ -28,6 +28,17 @@ public class VerificationController {
         return ResponseEntity.ok(response);
     }
 
+    @PostMapping("/resend")
+    public ResponseEntity<VerificationResponse> resendVerificationCode(
+            @Valid @RequestBody VerificationRequest request) {
+        VerificationResponse response = verificationService.resendVerificationCode(request.getEmail());
+
+        if (response.isSuccess()) {
+            return ResponseEntity.ok(response);
+        }
+        return ResponseEntity.status(429).body(response);
+    }
+
     @PostMapping("/validate")
     public ResponseEntity<VerificationResponse> validateCode(
             @Valid @RequestBody CodeValidationRequest request) {

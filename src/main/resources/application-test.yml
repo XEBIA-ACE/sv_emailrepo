@@ -21,3 +21,4 @@ verification:
     length: 6
     expiry-minutes: 5
     max-attempts: 3
+    resend-cooldown-seconds: 60
