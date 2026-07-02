@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -52,6 +53,46 @@ public class VerificationService {
 
         return new VerificationResponse(
                 "Verification code sent successfully",
+                email,
+                expiresAt,
+                true
+        );
+    }
+
+    @Transactional
+    public VerificationResponse resendVerificationCode(String email) {
+        Optional<VerificationCode> latestCode = repository.findTopByEmailOrderByCreatedAtDesc(email);
+
+        if (latestCode.isPresent()) {
+            VerificationCode previous = latestCode.get();
+            long secondsSinceLastCode = Duration.between(
+                    previous.getCreatedAt(), LocalDateTime.now()).getSeconds();
+            if (secondsSinceLastCode < config.getResendCooldownSeconds()) {
+                long waitSeconds = config.getResendCooldownSeconds() - secondsSinceLastCode;
+                return new VerificationResponse(
+                        String.format("Please wait %d seconds before requesting a new code.", waitSeconds),
+                        email,
+                        previous.getExpiresAt(),
+                        false
+                );
+            }
+        }
+
+        invalidateAllPendingCodes(email);
+
+        String code = codeGenerator.generateCode();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime expiresAt = now.plusMinutes(config.getExpiryMinutes());
+
+        VerificationCode verificationCode = new VerificationCode(email, code, now, expiresAt);
+        repository.save(verificationCode);
+
+        emailService.sendVerificationEmail(email, code, config.getExpiryMinutes());
+
+        logger.info("Verification code resent for email: {}", email);
+
+        return new VerificationResponse(
+                "New verification code sent successfully. Previous code has been invalidated.",
                 email,
                 expiresAt,
                 true
@@ -144,5 +185,17 @@ public class VerificationService {
             code.setStatus(VerificationStatus.EXPIRED);
             repository.save(code);
         });
+    }
+
+    private void invalidateAllPendingCodes(String email) {
+        List<VerificationCode> pendingCodes = repository
+                .findByEmailAndStatus(email, VerificationStatus.PENDING);
+        for (VerificationCode code : pendingCodes) {
+            code.setStatus(VerificationStatus.EXPIRED);
+        }
+        if (!pendingCodes.isEmpty()) {
+            repository.saveAll(pendingCodes);
+            logger.info("Invalidated {} pending verification code(s) for email: {}", pendingCodes.size(), email);
+        }
     }
 }
